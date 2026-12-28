@@ -101,11 +101,28 @@ class ConfigStore:
             try:
                 raw = json.loads(self.path.read_text(encoding="utf-8"))
                 if isinstance(raw, dict):
-                    self._data = _deep_merge(DEFAULT_SETTINGS, raw)
+                    merged = _deep_merge(DEFAULT_SETTINGS, raw)
                 else:
-                    self._data = copy.deepcopy(DEFAULT_SETTINGS)
+                    merged = copy.deepcopy(DEFAULT_SETTINGS)
             except Exception:
-                self._data = copy.deepcopy(DEFAULT_SETTINGS)
+                merged = copy.deepcopy(DEFAULT_SETTINGS)
+            # Sanitize numeric bounds in case settings.json was edited manually
+            cpu_max = max(1, os.cpu_count() or 1)
+            try:
+                merged["cpu_threads"] = max(1, min(cpu_max, int(merged["cpu_threads"])))
+            except Exception:
+                merged["cpu_threads"] = min(4, cpu_max)
+            try:
+                merged["max_chars"] = max(1000, min(100000, int(merged["max_chars"])))
+            except Exception:
+                merged["max_chars"] = 60000
+            try:
+                merged["chunk_max_chars"] = max(120, min(1000, int(merged["chunk_max_chars"])))
+            except Exception:
+                merged["chunk_max_chars"] = 360
+            if merged.get("default_engine") not in ENGINE_IDS:
+                merged["default_engine"] = "indic_tiny"
+            self._data = merged
 
     def _save_unlocked(self) -> None:
         self.path.parent.mkdir(parents=True, exist_ok=True)

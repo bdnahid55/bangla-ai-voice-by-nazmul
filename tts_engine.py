@@ -13,6 +13,7 @@ import subprocess
 import sys
 import threading
 import time
+import unicodedata
 import urllib.error
 import urllib.request
 import uuid
@@ -24,7 +25,7 @@ from typing import Any
 
 import numpy as np
 
-from config_store import ConfigStore
+from config_store import ConfigStore, ENGINE_IDS
 from download_piper import PIPER_DIR, download_piper, is_piper_ready
 
 ROOT = Path(__file__).resolve().parent
@@ -245,7 +246,10 @@ def decode_audio_bytes_to_f32(data: bytes, target_sr: int = UNIFIED_SR) -> np.nd
         res = subprocess.run(cmd, input=data, capture_output=True, check=False)
         if res.returncode == 0 and res.stdout:
             return np.frombuffer(res.stdout, dtype="<f4").copy()
-        raise RuntimeError(f"FFmpeg decode failed: {res.stderr.decode('utf-8', 'ignore').strip()}")
+        err = res.stderr.decode("utf-8", "ignore").strip()
+        if res.returncode == 0 and not res.stdout:
+            raise RuntimeError("Audio decoder returned empty PCM output (source audio may be silent or corrupted).")
+        raise RuntimeError(f"FFmpeg decode failed: {err or 'unknown error'}")
     # Stdlib fallback for uncompressed PCM WAV only
     with wave.open(io.BytesIO(data), "rb") as wf:
         sr = wf.getframerate()
@@ -320,6 +324,15 @@ def resolve_dialogue_voice(tag: str, engine: str, default_voice: str) -> str:
             "bashkar": "bn-IN-BashkarNeural",
         }
         return mapping.get(t, default_voice)
+    if engine == "gemini_tts":
+        voice_map = {v["id"].lower(): v["id"] for v in GEMINI_VOICES}
+        if t in voice_map:
+            return voice_map[t]
+        if t in ("female", "f", "woman", "নারী"):
+            return "Kore"
+        if t in ("male", "m", "man", "পুরুষ"):
+            return "Puck"
+        return default_voice
     return default_voice
 
 
@@ -333,12 +346,24 @@ def _split_long_piece(piece: str, max_chars: int) -> list[str]:
     cur = piece
     while len(cur) > max_chars:
         cut = max(cur.rfind(",", 0, max_chars), cur.rfind(";", 0, max_chars), cur.rfind(":", 0, max_chars))
-        if cut < max_chars // 3:
+        include_punct = cut >= max_chars // 3
+        if not include_punct:
             cut = cur.rfind(" ", 0, max_chars)
         if cut <= 0:
             cut = max_chars
-        parts.append(cur[:cut + (1 if cur[cut:cut+1] in ",;:" else 0)].strip())
-        cur = cur[cut + (1 if cur[cut:cut+1] in ",;:" else 0):].strip()
+            # Never split inside Bengali combining marks, virama (hasant), ZWNJ or ZWJ
+            while cut > 1 and (
+                unicodedata.category(cur[cut]).startswith("M")
+                or cur[cut] in ("\u200c", "\u200d")
+                or cur[cut - 1] == "\u09cd"
+            ):
+                cut -= 1
+            include_punct = False
+        split_at = cut + (1 if include_punct else 0)
+        head = cur[:split_at].strip()
+        if head:
+            parts.append(head)
+        cur = cur[split_at:].strip()
     if cur:
         parts.append(cur)
     return parts
@@ -394,6 +419,8 @@ def split_script_segments(
                 packed.append(buf)
 
             for c_idx, chunk in enumerate(packed):
+                if not any(ch.isalnum() for ch in chunk):
+                    continue
                 is_last_in_para = (u_idx == len(units) - 1) and (c_idx == len(packed) - 1)
                 is_last_overall = (p_idx == len(paragraphs) - 1) and is_last_in_para
                 segments.append({
@@ -402,6 +429,8 @@ def split_script_segments(
                     "pause_kind": "none" if is_last_overall else ("paragraph" if is_last_in_para else "sentence"),
                 })
 
+    if segments:
+        segments[-1]["pause_kind"] = "none"
     return segments
 
 
@@ -536,6 +565,11 @@ class BanglaTTSManager:
         edge_ready, edge_badge = online_status(True)
         cust_ready, cust_badge = online_status(has_custom, "Set URL in Admin")
 
+        gem_voice_cfg = (prov["gemini"]["voice_name"] or "").strip()
+        gemini_voices = list(GEMINI_VOICES)
+        if gem_voice_cfg and gem_voice_cfg not in {v["id"] for v in gemini_voices}:
+            gemini_voices.insert(0, {"id": gem_voice_cfg, "label": f"{gem_voice_cfg} (Configured)"})
+
         engines = [
             {
                 "id": "indic_tiny",
@@ -598,7 +632,7 @@ class BanglaTTSManager:
                 "badge": gem_badge,
                 "tagline": "Natural Bengali with custom tone/accent instructions via AI Studio key.",
                 "description": "Calls Google's Gemini TTS REST API with an optional style prompt (set in Admin & Keys, e.g., warm Bangladeshi newsreader tone).",
-                "voices": GEMINI_VOICES,
+                "voices": gemini_voices,
                 "supports": {"steps": False, "temperature": False, "seed": False, "romanised": False, "speed": False, "pause": True},
                 "best_tip": "Set a clear Bengali delivery style prompt in Admin & Keys (e.g., 'Speak naturally in standard Bangladeshi Bengali') for dramatically better prosody.",
             },
@@ -665,16 +699,29 @@ class BanglaTTSManager:
                 else:
                     fe.pop("romanised", None)
                 self._indic_tts.set_frontend(fe)
-                with warnings.catch_warnings(record=True) as caught:
-                    warnings.simplefilter("always")
-                    normalized = self._indic_tts.normalize(text)
-                status = dict(self._indic_tts.last_input_status or {})
-                warn_messages = _format_warnings([str(w.message) for w in caught], romanised)
+                all_warns: list[str] = []
+                status: dict[str, Any] = {"status": "ok"}
+                if dialogue_mode:
+                    lines_out = []
+                    with warnings.catch_warnings(record=True) as caught:
+                        warnings.simplefilter("always")
+                        for i, seg in enumerate(segments, 1):
+                            norm_seg = self._indic_tts.normalize(seg["text"])
+                            lines_out.append(f"{i}. [{seg['voice']}] {norm_seg}")
+                        status = dict(self._indic_tts.last_input_status or {})
+                    all_warns = _format_warnings([str(w.message) for w in caught], romanised)
+                    normalized = "\n".join(lines_out)
+                else:
+                    with warnings.catch_warnings(record=True) as caught:
+                        warnings.simplefilter("always")
+                        normalized = self._indic_tts.normalize(text)
+                    status = dict(self._indic_tts.last_input_status or {})
+                    all_warns = _format_warnings([str(w.message) for w in caught], romanised)
             return {
                 "normalized": normalized,
                 "chunks": len(segments),
                 "status": status.get("status", "ok"),
-                "warnings": warn_messages,
+                "warnings": all_warns,
             }
 
         preview_lines = []
@@ -843,12 +890,22 @@ class BanglaTTSManager:
         except Exception as exc:
             raise RuntimeError(f"Gemini TTS request failed: {exc}") from exc
 
-        try:
-            part = data["candidates"][0]["content"]["parts"][0]["inlineData"]
-            mime = part.get("mimeType", "audio/L16;rate=24000")
-            raw = base64.b64decode(part["data"])
-        except Exception as exc:
-            raise RuntimeError(f"Unexpected Gemini TTS response format: {exc}") from exc
+        candidates = data.get("candidates") or []
+        if not candidates:
+            block = (data.get("promptFeedback") or {}).get("blockReason")
+            raise RuntimeError(f"Gemini TTS returned no audio candidate{f' (blockReason: {block})' if block else ''}.")
+        cand = candidates[0]
+        parts = (cand.get("content") or {}).get("parts") or []
+        part = next((p.get("inlineData") for p in parts if isinstance(p, dict) and p.get("inlineData")), None)
+        if not part or not part.get("data"):
+            reason = cand.get("finishReason") or "unknown"
+            extra_txt = " ".join(p.get("text", "") for p in parts if isinstance(p, dict) and p.get("text")).strip()
+            raise RuntimeError(
+                f"Gemini TTS returned no audio data (finishReason: {reason}). "
+                f"{extra_txt[:180]}".strip()
+            )
+        mime = part.get("mimeType", "audio/L16;rate=24000")
+        raw = base64.b64decode(part["data"])
 
         if "L16" in mime or "pcm" in mime.lower():
             m = re.search(r"rate=(\d+)", mime)
@@ -857,7 +914,7 @@ class BanglaTTSManager:
             return resample_linear(arr, sr, UNIFIED_SR), []
         return decode_audio_bytes_to_f32(raw, UNIFIED_SR), []
 
-    def _synth_custom_http_chunk(self, text: str, voice: str, speed: float, seed: int | None) -> tuple[np.ndarray, list[str]]:
+    def _synth_custom_http_chunk(self, text: str, voice: str, speed: float, seed: int | None, timeout_s: int = 180) -> tuple[np.ndarray, list[str]]:
         cfg = self.config_store.get_internal()["providers"]["custom_http"]
         url = (cfg["endpoint_url"] or "").strip()
         if not url:
@@ -873,17 +930,21 @@ class BanglaTTSManager:
         }
         req = urllib.request.Request(url, data=json.dumps(payload).encode("utf-8"), headers=headers, method="POST")
         try:
-            with urllib.request.urlopen(req, timeout=180) as resp:
+            with urllib.request.urlopen(req, timeout=timeout_s) as resp:
                 ctype = (resp.headers.get("Content-Type") or "").lower()
                 raw = resp.read()
         except urllib.error.HTTPError as exc:
             detail = exc.read().decode("utf-8", "ignore")[:300]
-            raise RuntimeError(f"Custom endpoint error ({exc.code}): {detail}") from exc
+            hint = " (Hint: make sure Endpoint URL ends with /synthesize)" if exc.code == 404 and not url.endswith("/synthesize") else ""
+            raise RuntimeError(f"Custom endpoint error ({exc.code}): {detail}{hint}") from exc
         except Exception as exc:
             raise RuntimeError(f"Custom endpoint request failed: {exc}") from exc
 
         if "application/json" in ctype:
-            obj = json.loads(raw.decode("utf-8"))
+            try:
+                obj = json.loads(raw.decode("utf-8"))
+            except Exception as exc:
+                raise RuntimeError(f"Custom endpoint returned invalid JSON: {exc}") from exc
             b64 = obj.get("audio_base64") or obj.get("audio")
             if not b64:
                 raise RuntimeError("Custom endpoint JSON missing 'audio_base64'.")
@@ -942,7 +1003,7 @@ class BanglaTTSManager:
             return {"ok": True, "message": f"Connected! Available Bengali voices: {', '.join(bn_voices)}"}
 
         if provider == "custom_http":
-            wav, _ = self._synth_custom_http_chunk("হ্যালো", cfg["providers"]["custom_http"]["voice_id"], 1.0, None)
+            wav, _ = self._synth_custom_http_chunk("হ্যালো", cfg["providers"]["custom_http"]["voice_id"], 1.0, None, timeout_s=30)
             dur = len(wav) / UNIFIED_SR
             return {"ok": True, "message": f"Connected! Test audio returned ({dur:.1f}s)."}
 
@@ -952,6 +1013,8 @@ class BanglaTTSManager:
     def _validate_synth_params(self, params: dict[str, Any]) -> dict[str, Any]:
         cfg = self.config_store.get_internal()
         engine = str(params.get("engine") or cfg["default_engine"] or "indic_tiny").strip()
+        if engine not in ENGINE_IDS:
+            raise ValueError(f"Unknown engine '{engine}'. Choose one of: {', '.join(ENGINE_IDS)}.")
         if engine in ONLINE_ENGINES and cfg["offline_mode_lock"]:
             raise EngineUnavailableError("Offline Mode Lock is ON in Admin & Keys. Switch to an offline engine or disable the lock.")
 
@@ -1267,6 +1330,9 @@ class BanglaTTSManager:
         return existed
 
     def clear_all_outputs(self) -> int:
+        with self._jobs_lock:
+            if any(j.get("status") in ("queued", "running") for j in self._jobs.values()):
+                raise RuntimeError("A generation job is currently running. Cancel or wait for it to finish first.")
         count = 0
         for f in OUTPUTS_DIR.glob("*"):
             if f.is_file() and (self.is_valid_filename(f.name) or f.name == "history.json"):

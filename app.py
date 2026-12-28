@@ -27,6 +27,11 @@ config_store = ConfigStore()
 engine = BanglaTTSManager(config_store)
 
 
+def _json_dict() -> dict:
+    data = request.get_json(silent=True)
+    return data if isinstance(data, dict) else {}
+
+
 @app.get("/")
 def index():
     return render_template("index.html")
@@ -45,7 +50,7 @@ def api_admin_get_settings():
 
 @app.post("/api/admin/settings")
 def api_admin_save_settings():
-    payload = request.get_json(silent=True) or {}
+    payload = _json_dict()
     old_threads = int(config_store.get_internal()["cpu_threads"])
     try:
         updated = config_store.update(payload)
@@ -62,7 +67,7 @@ def api_admin_save_settings():
 
 @app.post("/api/admin/test-provider")
 def api_admin_test_provider():
-    payload = request.get_json(silent=True) or {}
+    payload = _json_dict()
     provider = str(payload.get("provider", "")).strip()
     try:
         result = engine.test_provider(provider)
@@ -92,14 +97,17 @@ def api_admin_piper_status():
 
 @app.post("/api/admin/clear-outputs")
 def api_admin_clear_outputs():
-    removed = engine.clear_all_outputs()
+    try:
+        removed = engine.clear_all_outputs()
+    except RuntimeError as exc:
+        return jsonify({"error": str(exc)}), 409
     return jsonify({"ok": True, "removed": removed})
 
 
 # ------------------------------------------------------------------ Studio Synthesis & Jobs API
 @app.post("/api/preview-text")
 def api_preview_text():
-    payload = request.get_json(silent=True) or {}
+    payload = _json_dict()
     try:
         data = engine.preview_text(
             text=str(payload.get("text", "")),
@@ -117,7 +125,7 @@ def api_preview_text():
 
 @app.post("/api/synthesize")
 def api_synthesize():
-    payload = request.get_json(silent=True) or {}
+    payload = _json_dict()
     try:
         return jsonify(engine.synthesize(payload))
     except EngineUnavailableError as exc:
@@ -132,7 +140,7 @@ def api_synthesize():
 
 @app.post("/api/jobs")
 def api_create_job():
-    payload = request.get_json(silent=True) or {}
+    payload = _json_dict()
     try:
         return jsonify(engine.create_job(payload))
     except EngineUnavailableError as exc:
@@ -227,7 +235,7 @@ def api_download_colab_notebook():
 
 @app.post("/api/open-key-page")
 def api_open_key_page():
-    payload = request.get_json(silent=True) or {}
+    payload = _json_dict()
     provider = str(payload.get("provider", "")).strip().lower()
     url = OFFICIAL_KEY_URLS.get(provider)
     if not url:

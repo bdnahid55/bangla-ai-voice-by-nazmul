@@ -14,6 +14,8 @@
     confirmDeleteFile: null,
     confirmDeleteTimer: null,
     confirmClearAll: false,
+    confirmClearTimer: null,
+    adminFormInitialized: false,
     activePreset: "narration",
   };
 
@@ -232,7 +234,7 @@
       t.panel.hidden = !active;
     }
     if (id === "history") fetchHistory();
-    if (id === "admin") loadInfo();
+    if (id === "admin") refreshAdminStatusOnly();
   }
   for (const t of els.tabs) {
     t.btn.addEventListener("click", () => switchTab(t.id));
@@ -673,6 +675,8 @@
         state.currentFilename = null;
         els.audioPlayer.pause();
         els.audioPlayer.removeAttribute("src");
+        els.audioPlayer.load();
+        els.waveBadge.classList.remove("is-playing");
         els.outputCard.hidden = true;
       }
       await fetchHistory();
@@ -732,7 +736,14 @@
   async function pollJob(jobId) {
     try {
       const res = await fetch(`/api/jobs/${encodeURIComponent(jobId)}`);
-      if (!res.ok) return;
+      if (!res.ok) {
+        clearInterval(state.pollTimer); state.pollTimer = null; state.activeJobId = null;
+        els.progressCard.hidden = true;
+        setBusy(false);
+        const errData = await res.json().catch(() => ({}));
+        showBox(els.feedbackBox, errData.error || `Generation job interrupted (HTTP ${res.status}).`, "error");
+        return;
+      }
       const j = await res.json();
       els.progressCard.hidden = false;
       els.progressBar.value = j.percent || 0;
@@ -797,12 +808,6 @@
 
     showBox(els.feedbackBox, "");
     setBusy(true);
-    els.progressCard.hidden = false;
-    els.progressBar.value = 0;
-    els.progressTitle.textContent = `Starting (${payload.engine})…`;
-    els.progressStats.textContent = "Preparing script chunks…";
-    els.progressEta.textContent = "";
-    els.progressSnippet.textContent = "";
 
     try {
       const res = await fetch("/api/jobs", {
@@ -817,6 +822,12 @@
         showBox(els.feedbackBox, data.error || "Could not start generation.", "error");
         return;
       }
+      els.progressCard.hidden = false;
+      els.progressBar.value = 0;
+      els.progressTitle.textContent = `Starting (${payload.engine})…`;
+      els.progressStats.textContent = "Preparing script chunks…";
+      els.progressEta.textContent = "";
+      els.progressSnippet.textContent = "";
       state.activeJobId = data.job_id;
       pollJob(data.job_id);
       state.pollTimer = setInterval(() => pollJob(data.job_id), 450);
@@ -845,12 +856,8 @@
     els.adminDefaultEngineImpact.textContent = defEng ? defEng.tagline : "";
   }
 
-  function populateAdminUI(info) {
+  function renderSystemTiles(info) {
     const sys = info.system || {};
-    const cfg = info.config || {};
-    const p = cfg.providers || {};
-
-    // System stats
     els.systemStats.innerHTML = "";
     const tiles = [
       ["CPU Cores", `${sys.cpu_count} (using ${sys.cpu_threads})`],
@@ -865,12 +872,34 @@
       div.append(s, st);
       els.systemStats.appendChild(div);
     }
-
     els.adminIndicBadge.textContent = sys.indic_ready ? `Ready (${sys.indic_size_mb} MB)` : "Missing";
     els.downloadPiperBtn.textContent = sys.piper_ready ? `Ready (${sys.piper_size_mb} MB)` : "Download (77 MB)";
     els.downloadPiperBtn.disabled = sys.piper_ready || Boolean(info.piper_download?.running);
     const pd = info.piper_download || {};
     els.piperDlStatus.textContent = pd.error || pd.message || "";
+  }
+
+  async function refreshAdminStatusOnly() {
+    try {
+      const res = await fetch("/api/info");
+      if (!res.ok) return;
+      const info = await res.json();
+      state.info = info;
+      renderSystemTiles(info);
+      if (!state.adminFormInitialized) {
+        populateAdminUI(info);
+      }
+      updateGlobalStatus();
+    } catch (_) {}
+  }
+
+  function populateAdminUI(info) {
+    state.adminFormInitialized = true;
+    const sys = info.system || {};
+    const cfg = info.config || {};
+    const p = cfg.providers || {};
+
+    renderSystemTiles(info);
 
     els.adminOfflineLock.checked = Boolean(cfg.offline_mode_lock);
     els.adminDefaultEngine.innerHTML = "";
@@ -946,6 +975,21 @@
   }
 
   async function testProvider(provider, outEl) {
+    if (provider === "elevenlabs" && els.elApiKey.value.trim()) {
+      outEl.hidden = false;
+      outEl.textContent = "You pasted a new ElevenLabs key — click 'Save ElevenLabs' first, then click Test.";
+      return;
+    }
+    if (provider === "gemini" && els.gemApiKey.value.trim()) {
+      outEl.hidden = false;
+      outEl.textContent = "You pasted a new Gemini key — click 'Save Gemini' first, then click Test.";
+      return;
+    }
+    if (provider === "custom_http" && (els.custKey.value.trim() || els.custUrl.value.trim() !== (state.info?.config?.providers?.custom_http?.endpoint_url || ""))) {
+      outEl.hidden = false;
+      outEl.textContent = "You have unsaved endpoint changes — click 'Save Endpoint & HF Token' first, then click Test.";
+      return;
+    }
     outEl.hidden = false;
     outEl.textContent = "Testing connection…";
     try {
@@ -1210,17 +1254,27 @@
     if (!state.confirmClearAll) {
       state.confirmClearAll = true;
       els.clearOutputsBtn.textContent = "Click again to confirm";
-      setTimeout(() => { state.confirmClearAll = false; els.clearOutputsBtn.textContent = "Clear outputs"; }, 4000);
+      clearTimeout(state.confirmClearTimer);
+      state.confirmClearTimer = setTimeout(() => { state.confirmClearAll = false; els.clearOutputsBtn.textContent = "Clear outputs"; }, 4000);
       return;
     }
     state.confirmClearAll = false;
+    clearTimeout(state.confirmClearTimer);
     els.clearOutputsBtn.textContent = "Clear outputs";
     const res = await fetch("/api/admin/clear-outputs", { method: "POST" });
     const data = await res.json();
+    if (!res.ok) {
+      showBox(els.adminFeedback, data.error || "Could not clear outputs.", "error");
+      return;
+    }
     state.currentFilename = null;
+    els.audioPlayer.pause();
+    els.audioPlayer.removeAttribute("src");
+    els.audioPlayer.load();
+    els.waveBadge.classList.remove("is-playing");
     els.outputCard.hidden = true;
     await fetchHistory();
-    await loadInfo();
+    await refreshAdminStatusOnly();
     showBox(els.adminFeedback, `Deleted ${data.removed} saved files.`, "info");
   });
 
