@@ -1,63 +1,45 @@
 # বাংলা ভয়েস স্টুডিও (Bangla Voice Studio)
 
-A **100% free, local, offline** Bengali (বাংলা) Text-to-Speech web panel built with Python, Flask, and **Indic Tiny TTS (Bengali)** running via **ONNX Runtime** (no GPU, no PyTorch, no API keys, no internet needed after setup).
+A **free, combined Offline + Online Bengali (বাংলা) Text-to-Speech Studio** built with Python, Flask, ONNX Runtime, Edge Neural, ElevenLabs, Google Gemini TTS, and an optional Custom GPU endpoint—complete with an **Admin & Keys** panel, live setting impact guides, recommended presets, dialogue mode, and long-script progress tracking.
 
-## Features
+## Available Voice Engines (Switchable in the Panel)
 
-- **Natural Bengali speech (24 kHz)** — powered by `sulabhkatiyar/indic-tiny-tts-bengali` (22.5M parameters, ~90 MB total, 2.10% CER on FLORES-200 news).
-- **Male & Female voices** — switch between `নারী কণ্ঠ (Female)` and `পুরুষ কণ্ঠ (Male)`.
-- **Runs fast on CPU** — optimized ONNX Runtime execution, no NVIDIA GPU required.
-- **100% offline** — model files live inside `./model/` and all CSS/JS/icons are local (no CDNs). Runtime sets `HF_HUB_OFFLINE=1`.
-- **Smart Bengali text handling** — automatically reads numbers, dates (`12/05/2026`), times (`10:30`), decimals, percentages, English words, and long multi-paragraph scripts.
-- **Banglish mode (opt-in)** — `Auto` converts romanised Bengali words while keeping English words in mixed text; `Native` converts romanised Bengali lines.
-- **Export WAV, MP3, or OGG** — WAV works natively via Python stdlib; MP3/OGG use your local `ffmpeg` when installed.
-- **File input & output history** — import UTF-8 `.txt` files, preview how text will be read aloud, play/scrub generated audio, download files, open the `outputs/` folder, or delete old clips.
-- **Clean local studio panel** — automatic light/dark theme matching your OS (plus a manual toggle), responsive layout, keyboard shortcut (`Ctrl+Enter` to generate).
+### Offline (100% Free · Local CPU · Zero Internet)
+1. **Indic Tiny TTS (Bengali)** — `model/` (95.5 MB ONNX)
+   - Best offline pronunciation (**2.1% CER**), **Male & Female** Kolkata voices, **24 kHz**, **25–30× faster than real time** on CPU, built-in Bengali numbers/dates/Banglish conversion.
+2. **Piper `bn_BD` (16 Bangladeshi Voices)** — `models_piper/` (73.2 MB ONNX)
+   - **16 distinct Bangladeshi (`bn_BD`) speakers** (`0–15`), ultra-fast offline CPU inference. Downloadable/checkable inside **Admin & Keys**.
+
+### Online (Internet Required · Optional)
+3. **Edge Neural (Free, No API Key)**
+   - Genuine neural **Bangladeshi** voices (`bn-BD-NabanitaNeural` Female, `bn-BD-PradeepNeural` Male) plus West Bengal (`bn-IN-TanishaaNeural`, `bn-IN-BashkarNeural`). Much more natural prosody than small offline CPU models. *(Uses Microsoft Edge's unofficial Read Aloud endpoint — no SLA.)*
+4. **ElevenLabs (API Key)**
+   - Manage your API key, **Model ID** (`eleven_v4`, `eleven_v4_turbo`, or `eleven_v3` — note v2 does **not** support Bengali), **Voice ID**, stability, and similarity boost directly inside **Admin & Keys**. Includes **Test & Load Voices**.
+5. **Google Gemini TTS (API Key)**
+   - Works with a free-tier Google AI Studio API key (`gemini-3.8-flash-tts`, editable). Set a delivery instruction (e.g., `"Speak naturally in standard Bangladeshi Bengali."`) in **Admin & Keys**.
+6. **Custom Colab / GPU Endpoint**
+   - Connect a free Google Colab T4 GPU running heavy open-source models like `EMTIAZZ/bangladeshi-bangla-tts-chatterbox-888k` or `actorcritic/IndicF5_Bangladeshi` (see [colab_endpoint_guide.md](colab_endpoint_guide.md)).
 
 ## Quick Start (Windows)
 
-Just double-click **`start.bat`**, or run in PowerShell:
+Double-click **`start.bat`**, or run:
 
 ```powershell
 .\.venv\Scripts\python.exe app.py
 ```
 
-Then open **http://127.0.0.1:7860** (opens automatically unless you pass `--no-browser`).
+Open **`http://127.0.0.1:7860`**.
 
-## First-Time Setup (if moving to another PC)
+## Key Features
 
-```powershell
-python -m venv .venv
-.\.venv\Scripts\pip.exe install -r requirements.txt
-.\.venv\Scripts\python.exe download_model.py
-```
+- **Admin & Keys Tab**: Update/mask/clear API keys (`config/settings.json`, gitignored), test connections, load ElevenLabs voices, toggle **Offline Mode Lock** (blocks all outbound requests), change default engine, tune CPU threads (`1–12`), raise max script length up to **100,000 characters**, download Piper `bn_BD`, and clean up `outputs/`.
+- **Live Setting Guides & Best Presets**: Every slider and dropdown explains in plain text what happens when changed. Click **Natural Narration**, **News Reader**, **Audiobook (Long)**, **Expressive Story**, or **Fast Draft** to apply recommended values immediately.
+- **Long-Script Engine & Progress Bar**: Smart paragraph/sentence/clause chunking, live progress (`Chunk X / Y`, elapsed time, ETA), **Cancel** button, lossless volume balancing (`−1 dBFS`), and seamless WAV/MP3/OGG export via `ffmpeg`.
+- **Multi-Voice Dialogue Mode**: Turn on **Multi-voice dialogue tags** and write lines with `[female]:`, `[male]:`, `[nabanita]:`, `[pradeep]:`, or `[speaker 0]:` to generate multi-speaker scripts automatically.
+- **Tips for Bengali Clock Times**: Write `১০টা ৩০ মিনিটে` instead of `১০:৩০ মিনিটে` when using Indic Tiny TTS (since `১০:৩০` already expands to `দশটা ত্রিশ মিনিট`).
 
-After `download_model.py` finishes (~90 MB), you can disconnect from the internet permanently.
+## Security & Licenses
 
-## Tips for the Most Natural Output
-
-- Use **Bengali script** (বাংলা) and natural punctuation (`।`, `,`, `?`, `!`) — commas and `।` create realistic breathing pauses.
-- Adjust **Speed** (`0.85x–1.15x` sounds very natural for narration), **Quality Steps** (`4` default is very fast; try `8–12` for extra polish), **Variation** (temperature), and **Sentence Pause**.
-- Click **Preview reading** to verify how dates, numbers, English words, or Banglish words are expanded before generating.
-- For clock times with a suffix, write `১০টা ৩০ মিনিটে` instead of `১০:৩০ মিনিটে` (since `১০:৩০` already expands to `দশটা ত্রিশ মিনিট`).
-- Use a fixed **Seed** number when you want repeatable takes.
-- Press **`Ctrl + Enter`** inside the text box to generate immediately.
-
-## CLI Options
-
-```powershell
-.\.venv\Scripts\python.exe app.py --port 8080 --threads 4 --no-browser
-```
-
-## Model Credits & License
-
-This app uses [`sulabhkatiyar/indic-tiny-tts-bengali`](https://huggingface.co/sulabhkatiyar/indic-tiny-tts-bengali):
-- Acoustic model weights: **CC-BY-4.0** (credit: Sulabh Katiyar; trained on **AI4Bharat Rasa**, CC-BY-4.0).
-- Vocoder weights: **Vocos** (`charactr/vocos-mel-24khz`), **MIT License**.
-- Runtime package (`indic_tiny_tts/`): **MIT License** (romanised-input tables under `textnorm/_data/romanised/` are derived from Dakshina v1.0 / Aksharantar, **CC BY-SA 4.0**).
-
-See `model/LICENSE.md` for full third-party notices.
-
-## Note on Voice Style & Alternatives
-
-`indic-tiny-tts-bengali` delivers a clean, calm reading voice ideal for CPU-only PCs with ~8 GB RAM. If you later move to a PC with a dedicated NVIDIA GPU and want expressive voice cloning or Bangladeshi-dialect fine-tunes, heavier open-source options exist on Hugging Face (such as `ai4bharat/IndicF5`, `actorcritic/IndicF5_Bangladeshi`, `EMTIAZZ/bangladeshi-bangla-tts-vits`, and `ai4bharat/indic-parler-tts`).
+- API keys are stored only locally inside `config/settings.json` (excluded by `.gitignore`) and are never echoed back in plaintext to the browser (masked previews only).
+- **Indic Tiny TTS (`sulabhkatiyar/indic-tiny-tts-bengali`)**: acoustic weights CC-BY-4.0 (AI4Bharat Rasa); Vocos vocoder & runtime code MIT.
+- **Piper `bn_BD` (`rhasspy/piper-voices`)**: MIT License.

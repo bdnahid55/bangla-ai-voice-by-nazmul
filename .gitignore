@@ -1,0 +1,8 @@
+.venv/
+__pycache__/
+*.pyc
+config/settings.json
+outputs/
+model/
+models_piper/
+*.log

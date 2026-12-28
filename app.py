@@ -1,4 +1,4 @@
-"""Local offline Bengali Text-to-Speech web studio (Flask server)."""
+"""Bangla Voice Studio — Combined Offline + Online Bengali TTS Server with Admin & Keys."""
 from __future__ import annotations
 
 import argparse
@@ -11,17 +11,20 @@ from pathlib import Path
 
 from flask import Flask, abort, jsonify, render_template, request, send_from_directory
 
+from config_store import ConfigStore
 from tts_engine import (
     OUTPUTS_DIR,
-    BengaliTTSEngine,
+    BanglaTTSManager,
+    EngineUnavailableError,
     ModelNotReadyError,
 )
 
 ROOT = Path(__file__).resolve().parent
 app = Flask(__name__, template_folder=str(ROOT / "templates"), static_folder=str(ROOT / "static"))
-app.config["MAX_CONTENT_LENGTH"] = 2 * 1024 * 1024  # 2 MB upload limit for .txt files
+app.config["MAX_CONTENT_LENGTH"] = 5 * 1024 * 1024  # 5 MB max for long UTF-8 .txt scripts
 
-engine = BengaliTTSEngine()
+config_store = ConfigStore()
+engine = BanglaTTSManager(config_store)
 
 
 @app.get("/")
@@ -34,53 +37,125 @@ def api_info():
     return jsonify(engine.get_info())
 
 
+# ------------------------------------------------------------------ Admin & Keys API
+@app.get("/api/admin/settings")
+def api_admin_get_settings():
+    return jsonify({"config": config_store.get_public(), "system": engine.get_info()["system"]})
+
+
+@app.post("/api/admin/settings")
+def api_admin_save_settings():
+    payload = request.get_json(silent=True) or {}
+    old_threads = int(config_store.get_internal()["cpu_threads"])
+    try:
+        updated = config_store.update(payload)
+    except (ValueError, TypeError) as exc:
+        return jsonify({"error": str(exc)}), 400
+    # Reload Indic ONNX session immediately if thread count changed
+    if int(updated["cpu_threads"]) != old_threads and engine.check_indic_ready():
+        try:
+            engine.load_indic(force_reload=True)
+        except Exception:
+            pass
+    return jsonify({"ok": True, "config": updated, "info": engine.get_info()})
+
+
+@app.post("/api/admin/test-provider")
+def api_admin_test_provider():
+    payload = request.get_json(silent=True) or {}
+    provider = str(payload.get("provider", "")).strip()
+    try:
+        result = engine.test_provider(provider)
+        return jsonify(result)
+    except EngineUnavailableError as exc:
+        return jsonify({"error": str(exc)}), 403
+    except ValueError as exc:
+        return jsonify({"error": str(exc)}), 400
+    except Exception as exc:
+        return jsonify({"error": str(exc)}), 502
+
+
+@app.post("/api/admin/download-piper")
+def api_admin_download_piper():
+    try:
+        return jsonify(engine.start_piper_download())
+    except EngineUnavailableError as exc:
+        return jsonify({"error": str(exc)}), 403
+    except Exception as exc:
+        return jsonify({"error": str(exc)}), 500
+
+
+@app.get("/api/admin/download-piper/status")
+def api_admin_piper_status():
+    return jsonify(engine.get_piper_download_state())
+
+
+@app.post("/api/admin/clear-outputs")
+def api_admin_clear_outputs():
+    removed = engine.clear_all_outputs()
+    return jsonify({"ok": True, "removed": removed})
+
+
+# ------------------------------------------------------------------ Studio Synthesis & Jobs API
 @app.post("/api/preview-text")
 def api_preview_text():
     payload = request.get_json(silent=True) or {}
     try:
         data = engine.preview_text(
             text=str(payload.get("text", "")),
+            engine=str(payload.get("engine", "indic_tiny")),
             romanised=str(payload.get("romanised", "off")),
+            dialogue_mode=bool(payload.get("dialogue_mode", False)),
+            default_voice=str(payload.get("voice", "female")),
         )
         return jsonify(data)
     except ModelNotReadyError as exc:
         return jsonify({"error": str(exc)}), 503
-    except ValueError as exc:
+    except (ValueError, TypeError) as exc:
         return jsonify({"error": str(exc)}), 400
 
 
 @app.post("/api/synthesize")
 def api_synthesize():
     payload = request.get_json(silent=True) or {}
-    raw_seed = payload.get("seed")
-    seed = None
-    if raw_seed not in (None, ""):
-        try:
-            seed = int(raw_seed)
-        except (TypeError, ValueError):
-            return jsonify({"error": "Seed must be a whole number (or leave blank)."}), 400
-
     try:
-        result = engine.synthesize(
-            text=str(payload.get("text", "")),
-            voice=str(payload.get("voice", "female")),
-            speed=float(payload.get("speed", 1.0)),
-            steps=int(payload.get("steps", 4)),
-            temperature=float(payload.get("temperature", 0.667)),
-            pause_ms=int(payload.get("pause_ms", 150)),
-            romanised=str(payload.get("romanised", "off")),
-            output_format=str(payload.get("format", "wav")),
-            normalize_volume=bool(payload.get("normalize_volume", True)),
-            seed=seed,
-            custom_name=str(payload.get("filename", "")),
-        )
-        return jsonify(result)
+        return jsonify(engine.synthesize(payload))
+    except EngineUnavailableError as exc:
+        return jsonify({"error": str(exc)}), 403
     except ModelNotReadyError as exc:
         return jsonify({"error": str(exc)}), 503
     except (ValueError, TypeError) as exc:
         return jsonify({"error": str(exc)}), 400
     except Exception as exc:
         return jsonify({"error": f"Generation failed: {exc}"}), 500
+
+
+@app.post("/api/jobs")
+def api_create_job():
+    payload = request.get_json(silent=True) or {}
+    try:
+        return jsonify(engine.create_job(payload))
+    except EngineUnavailableError as exc:
+        return jsonify({"error": str(exc)}), 403
+    except ModelNotReadyError as exc:
+        return jsonify({"error": str(exc)}), 503
+    except (ValueError, TypeError) as exc:
+        return jsonify({"error": str(exc)}), 400
+
+
+@app.get("/api/jobs/<job_id>")
+def api_get_job(job_id: str):
+    job = engine.get_job(job_id)
+    if not job:
+        return jsonify({"error": "Job not found."}), 404
+    return jsonify(job)
+
+
+@app.post("/api/jobs/<job_id>/cancel")
+def api_cancel_job(job_id: str):
+    if not engine.cancel_job(job_id):
+        return jsonify({"error": "Job not found."}), 404
+    return jsonify({"ok": True})
 
 
 @app.post("/api/upload-txt")
@@ -98,6 +173,7 @@ def api_upload_txt():
     return jsonify({"filename": file.filename, "text": text, "chars": len(text)})
 
 
+# ------------------------------------------------------------------ History & Audio Files
 @app.get("/api/history")
 def api_history():
     return jsonify({"items": engine.list_history()})
@@ -127,10 +203,30 @@ def api_download(filename: str):
 def api_delete(filename: str):
     if not engine.is_valid_filename(filename):
         return jsonify({"error": "Invalid filename."}), 400
-    deleted = engine.delete_item(filename)
-    if not deleted:
+    if not engine.delete_item(filename):
         return jsonify({"error": "File not found."}), 404
     return jsonify({"ok": True, "filename": filename})
+
+
+OFFICIAL_KEY_URLS = {
+    "gemini": "https://aistudio.google.com/apikey",
+    "elevenlabs": "https://elevenlabs.io/app/settings/api-keys",
+    "huggingface": "https://huggingface.co/settings/tokens",
+}
+
+
+@app.post("/api/open-key-page")
+def api_open_key_page():
+    payload = request.get_json(silent=True) or {}
+    provider = str(payload.get("provider", "")).strip().lower()
+    url = OFFICIAL_KEY_URLS.get(provider)
+    if not url:
+        return jsonify({"error": "Unknown provider."}), 400
+    try:
+        webbrowser.open(url, new=2)
+        return jsonify({"ok": True, "url": url})
+    except Exception as exc:
+        return jsonify({"error": str(exc), "url": url}), 500
 
 
 @app.post("/api/open-outputs")
@@ -149,10 +245,10 @@ def api_open_outputs():
 
 
 def parse_args() -> argparse.Namespace:
-    ap = argparse.ArgumentParser(description="Offline Bengali Text-to-Speech local studio.")
+    ap = argparse.ArgumentParser(description="Bangla Voice Studio — Offline + Online Bengali TTS.")
     ap.add_argument("--host", default="127.0.0.1", help="Bind address (default: 127.0.0.1)")
     ap.add_argument("--port", type=int, default=7860, help="Port number (default: 7860)")
-    ap.add_argument("--threads", type=int, default=None, help="ONNX CPU threads (default: auto)")
+    ap.add_argument("--threads", type=int, default=None, help="Override ONNX CPU threads for Indic Tiny")
     ap.add_argument("--no-browser", action="store_true", help="Do not open browser automatically")
     return ap.parse_args()
 
@@ -160,16 +256,18 @@ def parse_args() -> argparse.Namespace:
 def main() -> int:
     args = parse_args()
     if args.threads is not None:
-        engine.threads = max(1, int(args.threads))
+        config_store.update({"cpu_threads": max(1, int(args.threads))})
 
-    try:
-        engine.load()
-    except ModelNotReadyError as exc:
-        print(f"[ERROR] {exc}")
-        return 1
+    if engine.check_indic_ready():
+        try:
+            engine.load_indic()
+        except Exception as exc:
+            print(f"[WARN] Could not preload Indic Tiny TTS: {exc}")
+    else:
+        print("[WARN] Indic Tiny TTS model missing in ./model (you can still use Piper or online engines).")
 
     url = f"http://{args.host}:{args.port}"
-    print(f"[SERVER] Bangla Voice Studio running offline at {url}")
+    print(f"[SERVER] Bangla Voice Studio running at {url}")
     print(f"[SERVER] Output folder: {OUTPUTS_DIR}")
     print("[SERVER] Press Ctrl+C to stop.")
 

@@ -12,7 +12,7 @@
       }
     } catch (_) {}
   </script>
-  <title>বাংলা ভয়েস স্টুডিও — Offline Bengali TTS</title>
+  <title>বাংলা ভয়েস স্টুডিও — Offline &amp; Online Bengali TTS</title>
   <link rel="stylesheet" href="{{ url_for('static', filename='styles.css') }}">
 </head>
 <body>
@@ -31,17 +31,25 @@
         </span>
         <div class="brand-text">
           <h1>বাংলা ভয়েস স্টুডিও</h1>
-          <p class="subtitle">Local Bengali Text-to-Speech</p>
+          <p class="subtitle">Offline &amp; Online Bengali TTS Studio</p>
         </div>
       </div>
 
+      <nav class="main-tabs" role="tablist" aria-label="Studio sections">
+        <button type="button" role="tab" id="tab-studio" aria-selected="true" aria-controls="panel-studio" class="tab-btn is-active">Studio</button>
+        <button type="button" role="tab" id="tab-history" aria-selected="false" aria-controls="panel-history" class="tab-btn">
+          History <span class="tab-count" id="tab-history-count">0</span>
+        </button>
+        <button type="button" role="tab" id="tab-admin" aria-selected="false" aria-controls="panel-admin" class="tab-btn">Admin &amp; Keys</button>
+      </nav>
+
       <div class="topbar-actions">
-        <span class="status-pill" id="engine-status" title="Runs completely offline on your computer">
+        <span class="status-pill" id="global-status">
           <span class="status-dot" aria-hidden="true"></span>
-          <span id="engine-status-text">Offline · Loading…</span>
+          <span id="global-status-text">Loading…</span>
         </span>
 
-        <button type="button" class="btn btn-ghost btn-sm" id="open-outputs-btn" title="Open saved audio folder in Explorer">
+        <button type="button" class="btn btn-ghost btn-sm" id="open-outputs-btn" title="Open saved audio folder">
           <svg viewBox="0 0 20 20" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
             <path d="M2.5 5.5A1.5 1.5 0 0 1 4 4h3.7l1.6 1.8H16A1.5 1.5 0 0 1 17.5 7.3v7.2A1.5 1.5 0 0 1 16 16H4a1.5 1.5 0 0 1-1.5-1.5V5.5Z"/>
           </svg>
@@ -56,269 +64,592 @@
           <svg class="icon-moon" viewBox="0 0 20 20" width="17" height="17" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
             <path d="M16.8 12.1A6.9 6.9 0 0 1 7.9 3.2a6.9 6.9 0 1 0 8.9 8.9Z"/>
           </svg>
-          <span class="visually-hidden theme-label-to-dark">Switch to dark theme</span>
-          <span class="visually-hidden theme-label-to-light">Switch to light theme</span>
         </button>
       </div>
     </div>
   </header>
 
   <main class="workspace">
-    <div class="workbench">
-      <!-- Left: Text input + output player -->
-      <section class="composer-col" aria-label="Text input and audio output">
-        <div class="card composer-card">
-          <div class="card-header">
-            <label for="text-input" class="section-label">Text to speak <span class="bn-hint" lang="bn">(বাংলা লেখা দিন)</span></label>
-            <div class="header-tools">
-              <label class="btn btn-ghost btn-sm file-btn" for="txt-upload">
-                <svg viewBox="0 0 20 20" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-                  <path d="M10 13V3m0 0L6.5 6.5M10 3l3.5 3.5"/>
-                  <path d="M3.5 13v2A1.5 1.5 0 0 0 5 16.5h10a1.5 1.5 0 0 0 1.5-1.5v-2"/>
+    <!-- ==================== TAB 1: STUDIO ==================== -->
+    <section id="panel-studio" role="tabpanel" aria-labelledby="tab-studio">
+      <!-- Best settings suggestion strip -->
+      <div class="card suggestion-banner" id="suggestion-banner" aria-live="polite">
+        <div class="suggestion-head">
+          <div class="suggestion-copy">
+            <span class="pill-mini">Best settings</span>
+            <strong id="suggestion-title">Natural Narration</strong>
+            <p id="suggestion-text">Loading recommended settings for your active engine…</p>
+          </div>
+          <div class="preset-chips" id="preset-chips" aria-label="Recommended voice presets"></div>
+        </div>
+      </div>
+
+      <div class="workbench">
+        <!-- Left column: Composer + progress + preview + output -->
+        <div class="composer-col">
+          <div class="card composer-card">
+            <div class="card-header">
+              <label for="text-input" class="section-label">Script / Bengali text <span class="bn-hint" lang="bn">(দীর্ঘ বাংলা লেখা দিন)</span></label>
+              <div class="header-tools">
+                <label class="btn btn-ghost btn-sm file-btn" for="txt-upload">
+                  <svg viewBox="0 0 20 20" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                    <path d="M10 13V3m0 0L6.5 6.5M10 3l3.5 3.5"/>
+                    <path d="M3.5 13v2A1.5 1.5 0 0 0 5 16.5h10a1.5 1.5 0 0 0 1.5-1.5v-2"/>
+                  </svg>
+                  <span>Import .txt</span>
+                </label>
+                <input type="file" id="txt-upload" accept=".txt,text/plain" class="visually-hidden">
+                <button type="button" class="btn btn-ghost btn-sm" id="clear-btn">Clear</button>
+              </div>
+            </div>
+
+            <textarea
+              id="text-input"
+              lang="bn"
+              rows="10"
+              maxlength="60000"
+              placeholder="এখানে আপনার বাংলা লেখা লিখুন বা বড় কোনো স্ক্রিপ্ট পেস্ট করুন...&#10;&#10;একাধিক কণ্ঠের সংলাপের জন্য Dialogue mode চালু করে লিখুন:&#10;[female]: আপনি কেমন আছেন?&#10;[male]: আমি ভালো আছি, ধন্যবাদ!"
+              aria-describedby="editor-meta"
+            ></textarea>
+
+            <div class="samples-row" aria-label="Sample Bengali texts">
+              <span class="samples-title">Try:</span>
+              <div id="sample-chips" class="chips"></div>
+            </div>
+
+            <div class="composer-footer">
+              <div class="editor-meta" id="editor-meta">
+                <span id="char-count">0 / 60,000 chars</span>
+                <span aria-hidden="true">·</span>
+                <span id="word-count">0 words</span>
+                <span aria-hidden="true">·</span>
+                <span id="est-duration">~0s audio</span>
+                <span aria-hidden="true">·</span>
+                <span id="est-chunks">0 chunks</span>
+              </div>
+
+              <div class="cta-group">
+                <button type="button" class="btn btn-secondary" id="preview-btn">Preview reading</button>
+                <button type="button" class="btn btn-primary" id="generate-btn">
+                  <span class="spinner" id="generate-spinner" aria-hidden="true" hidden></span>
+                  <svg class="btn-icon-left" id="generate-icon" viewBox="0 0 20 20" width="16" height="16" fill="currentColor" aria-hidden="true">
+                    <path d="M5.5 4.2a1 1 0 0 1 1.5-.86l9.2 5.8a1 1 0 0 1 0 1.72l-9.2 5.8a1 1 0 0 1-1.5-.86V4.2Z"/>
+                  </svg>
+                  <span id="generate-label">Generate speech</span>
+                </button>
+              </div>
+            </div>
+            <p class="shortcut-hint">Press <kbd>Ctrl</kbd> + <kbd>Enter</kbd> to generate. Use blank lines between paragraphs and <code>।</code> / <code>,</code> for natural pauses.</p>
+          </div>
+
+          <!-- Long-script job progress card -->
+          <section id="progress-card" class="card progress-card" aria-label="Generation progress" hidden>
+            <div class="card-header compact">
+              <strong id="progress-title">Generating audio…</strong>
+              <button type="button" class="btn btn-danger-ghost btn-sm" id="cancel-job-btn">Cancel</button>
+            </div>
+            <progress id="progress-bar" max="100" value="0">0%</progress>
+            <div class="progress-meta">
+              <span id="progress-stats">Starting…</span>
+              <span id="progress-eta"></span>
+            </div>
+            <p id="progress-snippet" class="progress-snippet" lang="bn"></p>
+          </section>
+
+          <!-- Feedback banner -->
+          <div id="feedback-box" class="feedback-box" role="status" aria-live="polite" hidden></div>
+
+          <!-- Preview panel -->
+          <section id="preview-panel" class="card preview-card" aria-label="Reading preview" hidden>
+            <div class="card-header compact">
+              <h2 id="preview-heading">How it will be spoken</h2>
+              <button type="button" class="btn btn-ghost btn-sm" id="close-preview-btn">Hide</button>
+            </div>
+            <p class="preview-note" id="preview-note">Normalized Bengali text / chunk plan:</p>
+            <p id="preview-text" class="preview-text" lang="bn"></p>
+            <div id="preview-warnings" class="warning-list" hidden></div>
+          </section>
+
+          <!-- Output player card -->
+          <section id="output-card" class="card output-card" aria-label="Generated audio output" hidden>
+            <div class="output-head">
+              <div class="output-title-group">
+                <div class="wave-badge" id="wave-badge" aria-hidden="true">
+                  <span></span><span></span><span></span><span></span><span></span>
+                </div>
+                <div>
+                  <h2 id="output-filename">output.mp3</h2>
+                  <p id="output-stats" class="output-stats"></p>
+                </div>
+              </div>
+              <a id="download-link" class="btn btn-primary btn-sm" href="#" download>
+                <svg viewBox="0 0 20 20" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                  <path d="M10 3v10m0 0 3.5-3.5M10 13 6.5 9.5"/>
+                  <path d="M3.5 13.5v1.5A1.5 1.5 0 0 0 5 16.5h10a1.5 1.5 0 0 0 1.5-1.5v-1.5"/>
                 </svg>
-                <span>Import .txt</span>
-              </label>
-              <input type="file" id="txt-upload" accept=".txt,text/plain" class="visually-hidden">
-              <button type="button" class="btn btn-ghost btn-sm" id="clear-btn">Clear</button>
+                <span>Download</span>
+              </a>
             </div>
-          </div>
-
-          <textarea
-            id="text-input"
-            lang="bn"
-            rows="8"
-            maxlength="15000"
-            placeholder="এখানে আপনার বাংলা লেখা লিখুন বা পেস্ট করুন...&#10;&#10;উদাহরণ: নমস্কার! আজকের দিনটি খুব সুন্দর। আমি আপনার জন্য যেকোনো বাংলা লেখা স্বাভাবিক কণ্ঠে পড়ে শোনাতে পারি।"
-            aria-describedby="editor-meta"
-          ></textarea>
-
-          <div class="samples-row" aria-label="Sample Bengali texts">
-            <span class="samples-title">Try:</span>
-            <div id="sample-chips" class="chips"></div>
-          </div>
-
-          <div class="composer-footer">
-            <div class="editor-meta" id="editor-meta">
-              <span id="char-count">0 / 15,000 chars</span>
-              <span aria-hidden="true">·</span>
-              <span id="word-count">0 words</span>
-              <span aria-hidden="true">·</span>
-              <span id="est-duration">~0s audio</span>
-            </div>
-
-            <div class="cta-group">
-              <button type="button" class="btn btn-secondary" id="preview-btn">Preview reading</button>
-              <button type="button" class="btn btn-primary" id="generate-btn">
-                <span class="spinner" id="generate-spinner" aria-hidden="true" hidden></span>
-                <svg class="btn-icon-left" id="generate-icon" viewBox="0 0 20 20" width="16" height="16" fill="currentColor" aria-hidden="true">
-                  <path d="M5.5 4.2a1 1 0 0 1 1.5-.86l9.2 5.8a1 1 0 0 1 0 1.72l-9.2 5.8a1 1 0 0 1-1.5-.86V4.2Z"/>
-                </svg>
-                <span id="generate-label">Generate speech</span>
-              </button>
-            </div>
-          </div>
-          <p class="shortcut-hint">Tip: Press <kbd>Ctrl</kbd> + <kbd>Enter</kbd> to generate. Use <code>।</code> and <code>,</code> for natural pauses.</p>
+            <audio id="audio-player" controls preload="metadata"></audio>
+            <div class="output-meta-row" id="output-badges"></div>
+            <p id="output-warning-note" class="warning-list" hidden></p>
+          </section>
         </div>
 
-        <!-- Inline status / warnings / errors -->
-        <div id="feedback-box" class="feedback-box" role="status" aria-live="polite" hidden></div>
+        <!-- Right column: Controls WITH live "what happens" guidance -->
+        <aside class="settings-col" aria-label="Voice and engine settings">
+          <form id="settings-form" class="card settings-card" novalidate>
+            <div class="setting-group">
+              <div class="label-row">
+                <label for="engine-select" class="field-label">Voice engine</label>
+                <span class="mode-tag" id="engine-mode-tag">Offline</span>
+              </div>
+              <select id="engine-select" name="engine"></select>
+              <p class="setting-impact" id="engine-impact"></p>
+              <button type="button" class="btn btn-secondary btn-sm full-btn" id="goto-admin-engine-btn" hidden>Open Admin &amp; Keys to configure</button>
+            </div>
 
-        <!-- Text normalization preview -->
-        <section id="preview-panel" class="card preview-card" aria-label="Normalized reading preview" hidden>
+            <div class="setting-group">
+              <label for="voice-select" class="field-label">Voice / Speaker</label>
+              <select id="voice-select" name="voice"></select>
+              <p class="setting-impact" id="voice-impact"></p>
+            </div>
+
+            <fieldset class="setting-group">
+              <legend>Output format</legend>
+              <div class="segmented" id="format-group">
+                <label class="seg-option">
+                  <input type="radio" name="format" value="mp3" checked>
+                  <span>MP3</span>
+                </label>
+                <label class="seg-option">
+                  <input type="radio" name="format" value="wav">
+                  <span>WAV</span>
+                </label>
+                <label class="seg-option">
+                  <input type="radio" name="format" value="ogg">
+                  <span>OGG</span>
+                </label>
+              </div>
+              <p class="setting-impact" id="format-impact"></p>
+            </fieldset>
+
+            <div class="setting-group slider-group" id="speed-group">
+              <div class="slider-head">
+                <label for="speed-slider" class="field-label">Speed</label>
+                <output id="speed-output" for="speed-slider">0.95×</output>
+              </div>
+              <input type="range" id="speed-slider" name="speed" min="0.5" max="2.0" step="0.05" value="0.95">
+              <p class="setting-impact" id="speed-impact"></p>
+            </div>
+
+            <div class="setting-group slider-group">
+              <div class="slider-head">
+                <label for="pause-slider" class="field-label">Sentence pause</label>
+                <output id="pause-output" for="pause-slider">225 ms</output>
+              </div>
+              <input type="range" id="pause-slider" name="pause_ms" min="0" max="1500" step="25" value="225">
+              <p class="setting-impact" id="pause-impact"></p>
+            </div>
+
+            <div class="setting-group slider-group">
+              <div class="slider-head">
+                <label for="para-pause-slider" class="field-label">Paragraph pause</label>
+                <output id="para-pause-output" for="para-pause-slider">500 ms</output>
+              </div>
+              <input type="range" id="para-pause-slider" name="paragraph_pause_ms" min="0" max="2500" step="50" value="500">
+              <p class="setting-impact" id="para-pause-impact"></p>
+            </div>
+
+            <div class="setting-group" id="romanised-group">
+              <label for="romanised-select" class="field-label">Input text mode</label>
+              <select id="romanised-select" name="romanised">
+                <option value="off">Standard — Bengali script + English words</option>
+                <option value="auto">Banglish Auto — mixed romanised Bangla &amp; English</option>
+                <option value="native">Banglish Native — convert whole line to Bangla</option>
+              </select>
+              <p class="setting-impact" id="romanised-impact"></p>
+            </div>
+
+            <div class="setting-group toggle-stack">
+              <label class="checkbox-row" for="normalize-vol-checkbox">
+                <input type="checkbox" id="normalize-vol-checkbox" name="normalize_volume" checked>
+                <span>Balance volume (−1 dBFS)</span>
+              </label>
+              <p class="setting-impact compact-impact" id="norm-impact"></p>
+
+              <label class="checkbox-row" for="dialogue-checkbox">
+                <input type="checkbox" id="dialogue-checkbox" name="dialogue_mode">
+                <span>Multi-voice dialogue tags</span>
+              </label>
+              <p class="setting-impact compact-impact" id="dialogue-impact"></p>
+            </div>
+
+            <div class="setting-group">
+              <label for="filename-input" class="field-label">File label <span class="optional">(optional)</span></label>
+              <input type="text" id="filename-input" name="filename" placeholder="e.g. chapter-1-narration" maxlength="40" autocomplete="off">
+            </div>
+
+            <details class="advanced-panel" open>
+              <summary>Advanced voice controls</summary>
+              <div class="advanced-body">
+                <div class="setting-group slider-group" id="steps-group">
+                  <div class="slider-head">
+                    <label for="steps-slider" class="field-label">Quality steps</label>
+                    <output id="steps-output" for="steps-slider">8</output>
+                  </div>
+                  <input type="range" id="steps-slider" name="steps" min="2" max="16" step="1" value="8">
+                  <p class="setting-impact" id="steps-impact"></p>
+                </div>
+
+                <div class="setting-group slider-group" id="temp-group">
+                  <div class="slider-head">
+                    <label for="temp-slider" class="field-label">Variation</label>
+                    <output id="temp-output" for="temp-slider">0.62</output>
+                  </div>
+                  <input type="range" id="temp-slider" name="temperature" min="0.1" max="1.2" step="0.01" value="0.62">
+                  <p class="setting-impact" id="temp-impact"></p>
+                </div>
+
+                <div class="setting-group" id="seed-group">
+                  <label for="seed-input" class="field-label">Seed <span class="optional">(optional)</span></label>
+                  <input type="number" id="seed-input" name="seed" min="0" max="2147483647" step="1" placeholder="Random every run">
+                  <p class="setting-impact" id="seed-impact"></p>
+                </div>
+
+                <button type="button" class="btn btn-ghost btn-sm reset-btn" id="reset-btn">Reset to recommended</button>
+              </div>
+            </details>
+          </form>
+        </aside>
+      </div>
+    </section>
+
+    <!-- ==================== TAB 2: HISTORY ==================== -->
+    <section id="panel-history" role="tabpanel" aria-labelledby="tab-history" hidden>
+      <div class="card history-section">
+        <div class="card-header">
+          <div class="history-title">
+            <h2>Saved generations</h2>
+            <span class="count-badge" id="history-count">0</span>
+          </div>
+          <div class="header-tools">
+            <input type="search" id="history-search" class="search-input" placeholder="Filter by text, engine, or voice…">
+            <button type="button" class="btn btn-ghost btn-sm" id="refresh-history-btn">Refresh</button>
+          </div>
+        </div>
+        <div id="history-empty" class="history-empty">
+          Generated audio files are stored locally in <code>outputs/</code> and will appear here.
+        </div>
+        <ul id="history-list" class="history-list"></ul>
+      </div>
+    </section>
+
+    <!-- ==================== TAB 3: ADMIN & KEYS ==================== -->
+    <section id="panel-admin" role="tabpanel" aria-labelledby="tab-admin" hidden>
+      <div id="admin-feedback" class="feedback-box" role="status" aria-live="polite" hidden></div>
+
+      <div class="admin-grid">
+        <!-- Offline Models & System Status -->
+        <section class="card">
           <div class="card-header compact">
-            <h2>How it will be spoken</h2>
-            <button type="button" class="btn btn-ghost btn-sm" id="close-preview-btn">Hide</button>
+            <h2>Offline Models &amp; System</h2>
           </div>
-          <p class="preview-note">Numbers, dates, times, symbols, and English/Banglish words converted to Bengali script:</p>
-          <p id="preview-text" class="preview-text" lang="bn"></p>
-          <div id="preview-warnings" class="warning-list" hidden></div>
+          <div class="system-stats" id="system-stats"></div>
+
+          <div class="model-row">
+            <div>
+              <strong>Indic Tiny TTS (Bengali)</strong>
+              <p class="field-hint">Kolkata accent · Female &amp; Male · 2.1% CER · 24 kHz ONNX</p>
+            </div>
+            <span class="mode-tag" id="admin-indic-badge">Checking…</span>
+          </div>
+
+          <div class="model-row">
+            <div>
+              <strong>Piper bn_BD (16 Bangladeshi Voices)</strong>
+              <p class="field-hint">Bangladeshi accent · Speakers 0–15 · 77 MB ONNX</p>
+              <p class="setting-impact" id="piper-dl-status"></p>
+            </div>
+            <button type="button" class="btn btn-secondary btn-sm" id="download-piper-btn">Download</button>
+          </div>
+
+          <div class="danger-zone">
+            <div>
+              <strong>Output folder cleanup</strong>
+              <p class="field-hint">Delete all saved WAV/MP3/OGG files inside <code>outputs/</code>.</p>
+            </div>
+            <button type="button" class="btn btn-danger-ghost btn-sm" id="clear-outputs-btn">Clear outputs</button>
+          </div>
         </section>
 
-        <!-- Current output player -->
-        <section id="output-card" class="card output-card" aria-label="Generated audio output" hidden>
-          <div class="output-head">
-            <div class="output-title-group">
-              <div class="wave-badge" id="wave-badge" aria-hidden="true">
-                <span></span><span></span><span></span><span></span><span></span>
-              </div>
+        <!-- General Engine & Performance Defaults -->
+        <section class="card">
+          <div class="card-header compact">
+            <h2>Engine &amp; Performance Controls</h2>
+          </div>
+          <div class="admin-form-stack">
+            <label class="switch-row" for="admin-offline-lock">
               <div>
-                <h2 id="output-filename">output.wav</h2>
-                <p id="output-stats" class="output-stats"></p>
+                <strong>Offline Mode Lock</strong>
+                <p class="field-hint">When ON, blocks ALL internet calls (Edge, ElevenLabs, Gemini, Colab, downloads).</p>
               </div>
-            </div>
-            <a id="download-link" class="btn btn-primary btn-sm" href="#" download>
-              <svg viewBox="0 0 20 20" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-                <path d="M10 3v10m0 0 3.5-3.5M10 13 6.5 9.5"/>
-                <path d="M3.5 13.5v1.5A1.5 1.5 0 0 0 5 16.5h10a1.5 1.5 0 0 0 1.5-1.5v-1.5"/>
-              </svg>
-              <span>Download</span>
-            </a>
-          </div>
-
-          <audio id="audio-player" controls preload="metadata"></audio>
-
-          <div class="output-meta-row" id="output-badges"></div>
-
-          <details class="normalized-details">
-            <summary>Show spoken Bengali text</summary>
-            <p id="output-normalized" class="normalized-copy" lang="bn"></p>
-          </details>
-        </section>
-      </section>
-
-      <!-- Right: Voice & synthesis controls -->
-      <aside class="settings-col" aria-label="Voice and export settings">
-        <form id="settings-form" class="card settings-card" novalidate>
-          <fieldset class="setting-group">
-            <legend>Voice</legend>
-            <div class="voice-grid">
-              <label class="voice-option">
-                <input type="radio" name="voice" value="female" checked>
-                <span class="voice-card">
-                  <span class="voice-avatar female" aria-hidden="true">ন</span>
-                  <span class="voice-copy">
-                    <strong lang="bn">নারী কণ্ঠ</strong>
-                    <small>Female · 24 kHz</small>
-                  </span>
-                </span>
-              </label>
-
-              <label class="voice-option">
-                <input type="radio" name="voice" value="male">
-                <span class="voice-card">
-                  <span class="voice-avatar male" aria-hidden="true">প</span>
-                  <span class="voice-copy">
-                    <strong lang="bn">পুরুষ কণ্ঠ</strong>
-                    <small>Male · 24 kHz</small>
-                  </span>
-                </span>
-              </label>
-            </div>
-          </fieldset>
-
-          <fieldset class="setting-group">
-            <legend>Output format</legend>
-            <div class="segmented" id="format-group">
-              <label class="seg-option">
-                <input type="radio" name="format" value="mp3" checked>
-                <span>MP3</span>
-              </label>
-              <label class="seg-option">
-                <input type="radio" name="format" value="wav">
-                <span>WAV</span>
-              </label>
-              <label class="seg-option">
-                <input type="radio" name="format" value="ogg">
-                <span>OGG</span>
-              </label>
-            </div>
-            <p class="field-hint" id="format-hint">MP3 (192 kbps) for small files · WAV for lossless quality.</p>
-          </fieldset>
-
-          <div class="setting-group">
-            <label for="romanised-select" class="field-label">Input text mode</label>
-            <select id="romanised-select" name="romanised">
-              <option value="off">Standard — Bengali script + English words</option>
-              <option value="auto">Banglish Auto — mixed romanised Bangla &amp; English</option>
-              <option value="native">Banglish Native — convert whole line to Bangla</option>
-            </select>
-            <p class="field-hint">Best quality comes from native Bengali script (বাংলা).</p>
-          </div>
-
-          <div class="setting-group slider-group">
-            <div class="slider-head">
-              <label for="speed-slider" class="field-label">Speed</label>
-              <output id="speed-output" for="speed-slider">1.00×</output>
-            </div>
-            <input type="range" id="speed-slider" name="speed" min="0.5" max="2.0" step="0.05" value="1.0" aria-valuetext="1.00 times speed">
-            <div class="slider-scale" aria-hidden="true">
-              <span>Slower (0.5×)</span>
-              <span>Faster (2.0×)</span>
-            </div>
-          </div>
-
-          <div class="setting-group slider-group">
-            <div class="slider-head">
-              <label for="pause-slider" class="field-label">Sentence pause</label>
-              <output id="pause-output" for="pause-slider">150 ms</output>
-            </div>
-            <input type="range" id="pause-slider" name="pause_ms" min="0" max="1000" step="25" value="150" aria-valuetext="150 milliseconds">
-            <div class="slider-scale" aria-hidden="true">
-              <span>0 ms</span>
-              <span>1000 ms</span>
-            </div>
-          </div>
-
-          <div class="setting-group">
-            <label for="filename-input" class="field-label">File label <span class="optional">(optional)</span></label>
-            <input type="text" id="filename-input" name="filename" placeholder="e.g. intro-narration" maxlength="40" autocomplete="off">
-          </div>
-
-          <div class="setting-group">
-            <label class="checkbox-row" for="normalize-vol-checkbox">
-              <input type="checkbox" id="normalize-vol-checkbox" name="normalize_volume" checked>
-              <span>Boost &amp; balance volume <small>(recommended, −1 dBFS)</small></span>
+              <input type="checkbox" id="admin-offline-lock">
             </label>
-          </div>
 
-          <details class="advanced-panel">
-            <summary>Advanced voice controls</summary>
-            <div class="advanced-body">
-              <div class="setting-group slider-group">
-                <div class="slider-head">
-                  <label for="steps-slider" class="field-label">Quality steps</label>
-                  <output id="steps-output" for="steps-slider">4</output>
-                </div>
-                <input type="range" id="steps-slider" name="steps" min="2" max="16" step="1" value="4" aria-valuetext="4 Euler steps">
-                <p class="field-hint">4 is fast and clean. Try 8–12 for extra smoothness.</p>
-              </div>
-
-              <div class="setting-group slider-group">
-                <div class="slider-head">
-                  <label for="temp-slider" class="field-label">Variation</label>
-                  <output id="temp-output" for="temp-slider">0.67</output>
-                </div>
-                <input type="range" id="temp-slider" name="temperature" min="0.1" max="1.2" step="0.01" value="0.667" aria-valuetext="0.67">
-                <p class="field-hint">Lower is steadier; higher adds slight natural variation.</p>
-              </div>
-
-              <div class="setting-group">
-                <label for="seed-input" class="field-label">Seed <span class="optional">(optional)</span></label>
-                <input type="number" id="seed-input" name="seed" min="0" max="2147483647" step="1" placeholder="Random every run">
-                <p class="field-hint">Enter a number to reproduce the exact same take.</p>
-              </div>
-
-              <button type="button" class="btn btn-ghost btn-sm reset-btn" id="reset-btn">Reset defaults</button>
+            <div class="setting-group">
+              <label for="admin-default-engine" class="field-label">Default engine on startup</label>
+              <select id="admin-default-engine"></select>
+              <p class="setting-impact" id="admin-default-engine-impact"></p>
             </div>
-          </details>
-        </form>
-      </aside>
-    </div>
 
-    <!-- History list -->
-    <section class="card history-section" aria-labelledby="history-heading">
-      <div class="card-header">
-        <div class="history-title">
-          <h2 id="history-heading">Recent generations</h2>
-          <span class="count-badge" id="history-count">0</span>
-        </div>
-        <button type="button" class="btn btn-ghost btn-sm" id="refresh-history-btn">Refresh</button>
+            <div class="setting-group slider-group">
+              <div class="slider-head">
+                <label for="admin-threads-slider" class="field-label">CPU threads (Indic Tiny ONNX)</label>
+                <output id="admin-threads-output" for="admin-threads-slider">4</output>
+              </div>
+              <input type="range" id="admin-threads-slider" min="1" max="12" step="1" value="4">
+              <p class="setting-impact" id="admin-threads-impact"></p>
+            </div>
+
+            <div class="two-col">
+              <div class="setting-group">
+                <label for="admin-max-chars" class="field-label">Max script characters</label>
+                <input type="number" id="admin-max-chars" min="1000" max="100000" step="1000" value="60000">
+                <p class="setting-impact" id="admin-max-chars-impact"></p>
+              </div>
+              <div class="setting-group">
+                <label for="admin-chunk-chars" class="field-label">Chunk size (chars)</label>
+                <input type="number" id="admin-chunk-chars" min="120" max="1000" step="20" value="360">
+                <p class="setting-impact">Smaller chunks give finer progress updates; larger chunks keep flow smoother.</p>
+              </div>
+            </div>
+
+            <button type="button" class="btn btn-primary" id="save-general-btn">Save general settings</button>
+          </div>
+        </section>
+
+        <!-- API Keys: ElevenLabs -->
+        <section class="card">
+          <div class="card-header compact">
+            <h2>ElevenLabs API (Online)</h2>
+            <span class="mode-tag" id="el-key-status">Not set</span>
+          </div>
+          <p class="field-hint">Stored locally in <code>config/settings.json</code> (never shown again in full). Use <code>eleven_v4</code>, <code>eleven_v4_turbo</code>, or <code>eleven_v3</code> — v2 does <strong>not</strong> support Bengali.</p>
+          <div class="admin-form-stack">
+            <div class="setting-group">
+              <label for="el-api-key" class="field-label">API Key</label>
+              <div class="secret-row">
+                <input type="password" id="el-api-key" placeholder="Leave blank to keep saved key" autocomplete="off">
+                <button type="button" class="btn btn-ghost btn-sm toggle-vis" data-target="el-api-key">Show</button>
+                <button type="button" class="btn btn-danger-ghost btn-sm" id="el-clear-key">Clear</button>
+              </div>
+            </div>
+            <div class="two-col">
+              <div class="setting-group">
+                <label for="el-model-id" class="field-label">Model ID</label>
+                <input type="text" id="el-model-id" placeholder="eleven_v4">
+              </div>
+              <div class="setting-group">
+                <label for="el-voice-id" class="field-label">Default Voice ID</label>
+                <input type="text" id="el-voice-id" placeholder="21m00Tcm4TlvDq8ikWAM">
+              </div>
+            </div>
+            <div class="two-col">
+              <div class="setting-group">
+                <label for="el-stability" class="field-label">Stability (0.0–1.0)</label>
+                <input type="number" id="el-stability" min="0" max="1" step="0.05" value="0.5">
+              </div>
+              <div class="setting-group">
+                <label for="el-similarity" class="field-label">Similarity Boost (0.0–1.0)</label>
+                <input type="number" id="el-similarity" min="0" max="1" step="0.05" value="0.75">
+              </div>
+            </div>
+            <div class="btn-row">
+              <button type="button" class="btn btn-primary btn-sm" id="save-el-btn">Save ElevenLabs</button>
+              <button type="button" class="btn btn-secondary btn-sm" id="test-el-btn">Test &amp; Load Voices</button>
+              <a class="btn btn-secondary btn-sm open-key-link" data-provider="elevenlabs" href="https://elevenlabs.io/app/settings/api-keys" target="_blank" rel="noopener noreferrer">Get ElevenLabs Key ↗</a>
+            </div>
+            <div id="el-voices-result" class="provider-test-out" hidden></div>
+          </div>
+        </section>
+
+        <!-- API Keys: Google Gemini TTS -->
+        <section class="card">
+          <div class="card-header compact">
+            <h2>Google Gemini TTS API (Online)</h2>
+            <span class="mode-tag" id="gem-key-status">Not set</span>
+          </div>
+          <p class="field-hint">Get a free-tier key from Google AI Studio. Click the button below, sign in with Google, click <strong>Create API key</strong>, then paste it here and click <strong>Save Gemini</strong> → <strong>Test Key</strong>.</p>
+          <div class="admin-form-stack">
+            <div class="btn-row">
+              <a class="btn btn-secondary btn-sm open-key-link" id="get-gemini-key-btn" data-provider="gemini" href="https://aistudio.google.com/apikey" target="_blank" rel="noopener noreferrer">
+                <svg viewBox="0 0 20 20" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                  <path d="M11 3h6v6M17 3l-8 8"/>
+                  <path d="M9 5H5a2 2 0 0 0-2 2v8a2 2 0 0 0 2 2h8a2 2 0 0 0 2-2v-4"/>
+                </svg>
+                <span>Get Gemini API Key (Google AI Studio)</span>
+              </a>
+            </div>
+            <div class="setting-group">
+              <label for="gem-api-key" class="field-label">API Key</label>
+              <div class="secret-row">
+                <input type="password" id="gem-api-key" placeholder="Leave blank to keep saved key" autocomplete="off">
+                <button type="button" class="btn btn-ghost btn-sm toggle-vis" data-target="gem-api-key">Show</button>
+                <button type="button" class="btn btn-danger-ghost btn-sm" id="gem-clear-key">Clear</button>
+              </div>
+            </div>
+            <div class="two-col">
+              <div class="setting-group">
+                <label for="gem-model-id" class="field-label">Model ID</label>
+                <input type="text" id="gem-model-id" placeholder="gemini-3.8-flash-tts">
+              </div>
+              <div class="setting-group">
+                <label for="gem-voice-name" class="field-label">Default Voice</label>
+                <input type="text" id="gem-voice-name" placeholder="Kore">
+              </div>
+            </div>
+            <div class="setting-group">
+              <label for="gem-style-prompt" class="field-label">Delivery / Accent instruction</label>
+              <input type="text" id="gem-style-prompt" placeholder="Speak naturally, warmly, and clearly in standard Bangladeshi Bengali.">
+            </div>
+            <div class="btn-row">
+              <button type="button" class="btn btn-primary btn-sm" id="save-gem-btn">Save Gemini</button>
+              <button type="button" class="btn btn-secondary btn-sm" id="test-gem-btn">Test Key</button>
+            </div>
+            <div id="gem-test-out" class="provider-test-out" hidden></div>
+          </div>
+        </section>
+
+        <!-- Custom Remote GPU / Colab Endpoint + HF Token -->
+        <section class="card">
+          <div class="card-header compact">
+            <h2>Custom Colab / GPU Endpoint &amp; HF Token</h2>
+            <span class="mode-tag" id="cust-status">Not set</span>
+          </div>
+          <p class="field-hint">Connect a free Google Colab T4 GPU running <code>Chatterbox Bangla</code> or <code>IndicF5 Bangladeshi</code> (see <code>colab_endpoint_guide.md</code>).</p>
+          <div class="admin-form-stack">
+            <div class="two-col">
+              <div class="setting-group">
+                <label for="cust-label" class="field-label">Display Name</label>
+                <input type="text" id="cust-label" placeholder="Colab GPU / Custom Server">
+              </div>
+              <div class="setting-group">
+                <label for="cust-voice" class="field-label">Voice ID</label>
+                <input type="text" id="cust-voice" placeholder="default">
+              </div>
+            </div>
+            <div class="setting-group">
+              <label for="cust-url" class="field-label">Endpoint URL (http/https)</label>
+              <input type="text" id="cust-url" placeholder="https://your-tunnel.trycloudflare.com/synthesize">
+            </div>
+            <div class="setting-group">
+              <label for="cust-key" class="field-label">Bearer Token <span class="optional">(optional)</span></label>
+              <div class="secret-row">
+                <input type="password" id="cust-key" placeholder="Leave blank to keep saved token" autocomplete="off">
+                <button type="button" class="btn btn-ghost btn-sm toggle-vis" data-target="cust-key">Show</button>
+                <button type="button" class="btn btn-danger-ghost btn-sm" id="cust-clear-key">Clear</button>
+              </div>
+            </div>
+            <div class="setting-group">
+              <label for="hf-token" class="field-label">Hugging Face Token <span class="optional">(optional · for faster/gated downloads)</span></label>
+              <div class="secret-row">
+                <input type="password" id="hf-token" placeholder="Leave blank to keep saved token" autocomplete="off">
+                <button type="button" class="btn btn-ghost btn-sm toggle-vis" data-target="hf-token">Show</button>
+                <button type="button" class="btn btn-danger-ghost btn-sm" id="hf-clear-key">Clear</button>
+              </div>
+            </div>
+            <div class="btn-row">
+              <button type="button" class="btn btn-primary btn-sm" id="save-cust-btn">Save Endpoint &amp; HF Token</button>
+              <button type="button" class="btn btn-secondary btn-sm" id="test-cust-btn">Test Endpoint</button>
+              <button type="button" class="btn btn-secondary btn-sm" id="test-edge-btn">Test Free Edge Online</button>
+              <a class="btn btn-secondary btn-sm open-key-link" data-provider="huggingface" href="https://huggingface.co/settings/tokens" target="_blank" rel="noopener noreferrer">Get HF Token ↗</a>
+            </div>
+            <div id="cust-test-out" class="provider-test-out" hidden></div>
+          </div>
+        </section>
+
+        <!-- Recommended Settings Reference Table -->
+        <section class="card full-span">
+          <div class="card-header compact">
+            <h2>Best Settings Cheat Sheet</h2>
+          </div>
+          <div class="table-wrap">
+            <table class="guide-table">
+              <thead>
+                <tr>
+                  <th>Goal</th>
+                  <th>Best Engine</th>
+                  <th>Speed</th>
+                  <th>Sent. / Para. Pause</th>
+                  <th>Steps / Variation</th>
+                  <th>Why it works best</th>
+                </tr>
+              </thead>
+              <tbody>
+                <tr>
+                  <td><strong>Most natural free Bangladeshi voice</strong></td>
+                  <td>Edge Neural (Online · No Key)</td>
+                  <td><code>0.95×</code></td>
+                  <td><code>250 / 550 ms</code></td>
+                  <td>N/A (Neural)</td>
+                  <td>Uses <code>bn-BD-NabanitaNeural</code> or <code>PradeepNeural</code> — huge naturalness jump, zero cost.</td>
+                </tr>
+                <tr>
+                  <td><strong>Cleanest offline Bengali narration</strong></td>
+                  <td>Indic Tiny TTS (Offline)</td>
+                  <td><code>0.92–0.95×</code></td>
+                  <td><code>250 / 500 ms</code></td>
+                  <td><code>8–12 / 0.60</code></td>
+                  <td>Lowest pronunciation error (2.1% CER), smooth flow matching, 15×+ faster than realtime.</td>
+                </tr>
+                <tr>
+                  <td><strong>Offline Bangladeshi accent variety</strong></td>
+                  <td>Piper bn_BD (Offline)</td>
+                  <td><code>0.95×</code></td>
+                  <td><code>225 / 500 ms</code></td>
+                  <td><code>N/A / 0.58</code></td>
+                  <td>Try Speakers 0–15 to pick the tone you like best, 100% local without internet.</td>
+                </tr>
+                <tr>
+                  <td><strong>Long Audiobook / YouTube (10–60 min)</strong></td>
+                  <td>Edge Neural or Indic Tiny</td>
+                  <td><code>0.90×</code></td>
+                  <td><code>300 / 700 ms</code></td>
+                  <td><code>6–8 / 0.55</code></td>
+                  <td>Steady variation prevents pitch drift; generous paragraph pauses improve listener comfort.</td>
+                </tr>
+                <tr>
+                  <td><strong>News / Explainer</strong></td>
+                  <td>Indic Tiny or Edge Neural</td>
+                  <td><code>1.05×</code></td>
+                  <td><code>150 / 380 ms</code></td>
+                  <td><code>8 / 0.50</code></td>
+                  <td>Crisp broadcast rhythm with consistent calm tone.</td>
+                </tr>
+                <tr>
+                  <td><strong>Studio / ElevenLabs-grade Bengali</strong></td>
+                  <td>ElevenLabs (<code>eleven_v4</code>) or Colab GPU</td>
+                  <td><code>0.95–1.0×</code></td>
+                  <td><code>225 / 500 ms</code></td>
+                  <td>Stability <code>0.50</code></td>
+                  <td>Maximum emotion and human cadence; update your API key right inside this Admin tab.</td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+        </section>
       </div>
-      <div id="history-empty" class="history-empty">
-        Generated audio files will appear here and are saved inside the local <code>outputs/</code> folder.
-      </div>
-      <ul id="history-list" class="history-list"></ul>
     </section>
   </main>
 
   <footer class="app-footer">
     <p>
-      Runs 100% locally &amp; offline · Model: <code>indic-tiny-tts-bengali</code> (CC-BY-4.0 / AI4Bharat Rasa · Vocos MIT) · No cloud, no API keys, free forever.
+      Local keys saved only in <code>config/settings.json</code> (gitignored) · Offline engines make zero network calls · Supports WAV / MP3 / OGG up to 100,000 chars.
     </p>
   </footer>
 
-  <!-- Screen reader live announcements -->
-  <p class="visually-hidden" id="sr-status-label">Announcements</p>
+  <p class="visually-hidden">Announcements</p>
   <div id="sr-announcer" class="visually-hidden" aria-live="polite" aria-atomic="true"></div>
 
   <script src="{{ url_for('static', filename='app.js') }}" defer></script>
