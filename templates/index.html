@@ -527,7 +527,19 @@
             <h2>Custom Colab / GPU Endpoint &amp; HF Token</h2>
             <span class="mode-tag" id="cust-status">Not set</span>
           </div>
-          <p class="field-hint">Connect a free Google Colab T4 GPU running <code>Chatterbox Bangla</code> or <code>IndicF5 Bangladeshi</code> (see <code>colab_endpoint_guide.md</code>).</p>
+          <p class="field-hint"><strong>Optional:</strong> You do <strong>not</strong> need this for offline voices, free Edge Neural, or Gemini TTS. Use this only if you want to run a heavy GPU model (like <code>ai4bharat/indic-parler-tts</code>) on free Google Colab T4 GPU:</p>
+          <ol class="field-hint step-list">
+            <li>Click <strong>Download Colab Notebook</strong> below.</li>
+            <li>Click <strong>Accept Model Access</strong> once on Hugging Face (free, instant).</li>
+            <li>Click <strong>Open Google Colab ↗</strong> → <strong>Upload</strong> → choose <code>colab_bangla_tts.ipynb</code>.</li>
+            <li>In Colab: <strong>Runtime → Change runtime type → T4 GPU</strong> → <strong>Runtime → Run all</strong>.</li>
+            <li>Copy the printed <strong>Endpoint URL</strong> and <strong>Bearer Token</strong> from Colab, paste them below, then click <strong>Save</strong> → <strong>Test Endpoint</strong>.</li>
+          </ol>
+          <div class="btn-row" style="margin-top: 0.5rem;">
+            <a class="btn btn-secondary btn-sm" href="/api/download-colab-notebook" download="colab_bangla_tts.ipynb">Download Colab Notebook (.ipynb)</a>
+            <a class="btn btn-secondary btn-sm open-key-link" data-provider="colab" href="https://colab.research.google.com/" target="_blank" rel="noopener noreferrer">Open Google Colab ↗</a>
+            <a class="btn btn-secondary btn-sm open-key-link" data-provider="parler_license" href="https://huggingface.co/ai4bharat/indic-parler-tts" target="_blank" rel="noopener noreferrer">Accept Model Access (HF) ↗</a>
+          </div>
           <div class="admin-form-stack">
             <div class="two-col">
               <div class="setting-group">

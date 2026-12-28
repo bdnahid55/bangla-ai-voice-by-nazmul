@@ -212,7 +212,17 @@ OFFICIAL_KEY_URLS = {
     "gemini": "https://aistudio.google.com/apikey",
     "elevenlabs": "https://elevenlabs.io/app/settings/api-keys",
     "huggingface": "https://huggingface.co/settings/tokens",
+    "colab": "https://colab.research.google.com/",
+    "parler_license": "https://huggingface.co/ai4bharat/indic-parler-tts",
 }
+
+
+@app.get("/api/download-colab-notebook")
+def api_download_colab_notebook():
+    nb_path = ROOT / "colab_bangla_tts.ipynb"
+    if not nb_path.is_file():
+        abort(404)
+    return send_from_directory(str(ROOT), "colab_bangla_tts.ipynb", as_attachment=True, download_name="colab_bangla_tts.ipynb")
 
 
 @app.post("/api/open-key-page")
